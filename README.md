@@ -178,19 +178,68 @@ GitHub Actions (запушьте репозиторий на GitHub и запу�
 
 ## Структура проекта
 
+Бэкенд разложен по слоям в духе стандартного Go-лэйаута
+(`cmd/` + `internal/`), а не свален в один пакет `main`:
+
 ```
-main.go                       - точка входа: запуск сервера + нативное окно (webview)
-server.go                     - HTTP API (/api/status, /api/commits, /api/preview,
-                                 /api/apply, /api/linestats, /api/browse)
-gitops.go                     - вся логика работы с git (чтение истории,
-                                 подсчёт изменённых строк, безопасное
-                                 переписывание дат)
-dialog.go                     - нативный диалог выбора папки (Windows/macOS/Linux)
-fallback_browser.go           - запасной вариант: открыть в браузере, если
-                                 нативное окно создать не удалось
-sysproc_windows.go/_other.go  - скрытие консольных окошек вспомогательных
-                                 процессов на Windows
-web/                          - фронтенд (HTML/CSS/JS, встраивается в бинарник
-                                 через go:embed)
-.github/workflows/build.yml   - CI-сборка под Windows/macOS/Linux
+cmd/gitdateeditor/main.go   - точка входа: собирает api + desktop и запускает окно
+
+internal/gitcli/            - единственное место, которое реально шеллится в
+                               git (exec.Command); ошибки оборачиваются с
+                               учётом stderr git'а
+    exec.go
+
+internal/repo/              - доменный слой: что такое коммит, статус
+                               репозитория, предпросмотр и переписывание
+                               истории. Не знает про HTTP и про webview.
+    commit.go                 - модели (Commit, DateEdit, PreviewResult, ...)
+    repo.go                    - Repo{Path}, Status/CurrentBranch/IsDirty
+    log.go                     - чтение истории и парсинг `git log`
+    linestats.go               - статистика +/- строк на коммит
+    preview.go                 - Preview(): что изменится, без записи
+    rewrite.go                 - Rewrite(): безопасное переписывание дат
+    date.go                    - конвертация RFC3339 <-> формат git
+    *_test.go                  - unit- и интеграционные тесты (создают
+                               настоящий репозиторий во временной папке)
+
+internal/api/                - HTTP-транспорт: маршруты + обработчики,
+                               тонкий слой поверх internal/repo
+    server.go                  - Start(): роутинг, слушает 127.0.0.1:<port>
+    handlers.go                 - /api/status, /api/commits, /api/preview,
+                               /api/apply, /api/linestats
+    handle_browse.go            - /api/browse (делегирует в internal/desktop)
+    json.go                     - общие JSON-хелперы для обработчиков
+    assets.go                   - go:embed фронтенда
+    web/                        - HTML/CSS/JS фронтенда (ES-модули в web/js/)
+
+internal/desktop/            - всё, что зависит от ОС и не является git'ом
+    window.go                   - нативное окно (webview)
+    browser.go                  - запасной вариант: открыть в браузере
+    dialog.go                   - нативный диалог выбора папки
+    sysproc_windows.go/_other.go - скрытие консольных окошек на Windows
+
+.github/workflows/build.yml  - CI-сборка под Windows/macOS/Linux
 ```
+
+Зависимости идут в одну сторону: `cmd` → `api`/`desktop` → `repo` → `gitcli`.
+`repo` ничего не знает про HTTP, а `gitcli` ничего не знает про git-семантику
+коммитов — это и есть та архитектурная граница, которая позволяет тестировать
+доменную логику (`internal/repo`) без поднятия сервера и без webview.
+
+Фронтенд (`internal/api/web/`) — обычные ES-модули (`<script type="module">`),
+без сборщика: `js/api.js` (fetch-обёртка), `js/dates.js` (вся арифметика
+дат/времени), `js/state.js` (единое состояние приложения), `js/commits-table.js`
+(таблица и выбор строк), `js/repo.js` (загрузка репозитория) и
+`js/modals/*.js` — по одному модулю на каждое модальное окно.
+
+### Тесты
+
+```bash
+go test ./...
+```
+
+`internal/repo` содержит как чистые unit-тесты (парсинг `git log`,
+конвертация дат), так и интеграционные тесты, которые создают настоящий
+временный git-репозиторий (`git init` в `t.TempDir()`), делают пару коммитов
+и проверяют `Status`, `Log`, `Preview` и `Rewrite` целиком — покрыт даже
+самый рискованный код: тот, что действительно переписывает историю.

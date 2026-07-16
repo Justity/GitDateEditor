@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"bytes"
@@ -9,9 +9,9 @@ import (
 )
 
 // BrowseForFolder opens a native OS folder-picker dialog and returns the
-// selected path, or an empty string if the user cancelled. It relies only on
-// tools that ship with the OS (or common desktop environments) so no CGO or
-// extra dependencies are required.
+// selected path, or an empty string if the user cancelled. It relies only
+// on tools that ship with the OS (or common desktop environments) so no
+// CGO or extra dependencies are required beyond the webview itself.
 func BrowseForFolder(title string) (string, error) {
 	switch runtime.GOOS {
 	case "windows":
@@ -30,12 +30,11 @@ func runAndTrim(name string, args ...string) (string, error) {
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
 	err := cmd.Run()
-	trimmed := strings.TrimSpace(out.String())
 	if err != nil {
 		// Non-zero exit usually just means "user cancelled" for these tools.
 		return "", nil
 	}
-	return trimmed, nil
+	return strings.TrimSpace(out.String()), nil
 }
 
 func browseWindows(title string) (string, error) {

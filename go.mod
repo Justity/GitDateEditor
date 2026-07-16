@@ -1,4 +1,4 @@
-module GitDateEditor
+module gitdateeditor
 
 go 1.21
 
