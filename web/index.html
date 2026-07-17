@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitDateEditor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">◆</span>
+      <span>GitDateEditor</span>
+    </div>
+    <div class="repo-picker">
+      <input id="repoPath" type="text" placeholder="Путь к git-репозиторию…" autocomplete="off">
+      <button id="browseBtn" class="btn">Обзор…</button>
+      <button id="openBtn" class="btn btn-primary">Открыть</button>
+    </div>
+  </header>
+
+  <div id="statusBar" class="status-bar hidden"></div>
+
+  <main id="mainView" class="hidden">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <span id="branchLabel" class="branch-label"></span>
+        <span id="commitCountLabel" class="muted"></span>
+      </div>
+      <div class="toolbar-right">
+        <button id="refreshBtn" class="btn">Обновить</button>
+        <button id="shiftBtn" class="btn" disabled>Сдвинуть дату…</button>
+        <button id="editBtn" class="btn" disabled>Задать дату…</button>
+        <button id="distributeBtn" class="btn" disabled>Распределить по времени…</button>
+        <button id="previewBtn" class="btn btn-primary" disabled>Предпросмотр изменений</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="commitsTable">
+        <thead>
+          <tr>
+            <th class="col-check"><input type="checkbox" id="selectAll"></th>
+            <th class="col-hash">Commit</th>
+            <th class="col-msg">Сообщение</th>
+            <th class="col-author">Автор</th>
+            <th class="col-date">Дата автора</th>
+            <th class="col-date">Дата коммитера</th>
+          </tr>
+        </thead>
+        <tbody id="commitsBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <div id="welcome" class="welcome">
+    <div class="welcome-card">
+      <div class="welcome-icon">◆</div>
+      <h1>GitDateEditor</h1>
+      <p>Укажите папку с git-репозиторием выше, чтобы увидеть историю коммитов и изменить даты авторства/коммита.</p>
+      <p class="muted small">Перед любым изменением истории автоматически создаётся резервная ветка и bundle-файл.</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Edit date modal -->
+<div id="editModal" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="editModalTitle">Изменить дату</h2>
+    <p class="muted small" id="editModalSubtitle"></p>
+
+    <label class="field">
+      <span>Дата и время автора</span>
+      <input type="datetime-local" id="editAuthorDate" step="1">
+    </label>
+    <label class="field checkbox-field">
+      <input type="checkbox" id="editSameForCommitter" checked>
+      <span>Использовать ту же дату для коммитера</span>
+    </label>
+    <label class="field" id="committerDateField">
+      <span>Дата и время коммитера</span>
+      <input type="datetime-local" id="editCommitterDate" step="1">
+    </label>
+
+    <div class="modal-actions">
+      <button class="btn" id="editCancelBtn">Отмена</button>
+      <button class="btn btn-primary" id="editApplyBtn">Применить к выбранным</button>
+    </div>
+  </div>
+</div>
+
+<!-- Shift date modal -->
+<div id="shiftModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>Сдвинуть дату</h2>
+    <p class="muted small" id="shiftModalSubtitle"></p>
+    <div class="shift-row">
+      <label class="field small-field">
+        <span>Дни</span>
+        <input type="number" id="shiftDays" value="0">
+      </label>
+      <label class="field small-field">
+        <span>Часы</span>
+        <input type="number" id="shiftHours" value="0">
+      </label>
+      <label class="field small-field">
+        <span>Минуты</span>
+        <input type="number" id="shiftMinutes" value="0">
+      </label>
+    </div>
+    <label class="field checkbox-field">
+      <input type="checkbox" id="shiftDirectionBack" checked>
+      <span>Сдвинуть назад (раньше). Снимите галочку, чтобы сдвинуть вперёд.</span>
+    </label>
+    <label class="field checkbox-field">
+      <input type="checkbox" id="shiftSameForCommitter" checked>
+      <span>Применить также к дате коммитера</span>
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="shiftCancelBtn">Отмена</button>
+      <button class="btn btn-primary" id="shiftApplyBtn">Применить к выбранным</button>
+    </div>
+  </div>
+</div>
+
+<!-- Distribute evenly modal -->
+<div id="distributeModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>Распределить коммиты по времени</h2>
+    <p class="muted small" id="distributeModalSubtitle"></p>
+
+    <div class="shift-row">
+      <label class="field">
+        <span>Начало периода</span>
+        <input type="datetime-local" id="distStart" step="60">
+      </label>
+      <label class="field">
+        <span>Конец периода</span>
+        <input type="datetime-local" id="distEnd" step="60">
+      </label>
+    </div>
+
+    <div class="field">
+      <span>Как распределять коммиты внутри периода</span>
+      <label class="radio-field">
+        <input type="radio" name="distWeightMode" id="distWeightEqual" value="equal" checked>
+        <span>Равномерно (одинаковые интервалы между коммитами)</span>
+      </label>
+      <label class="radio-field">
+        <input type="radio" name="distWeightMode" id="distWeightLines" value="lines">
+        <span>Пропорционально объёму изменений (строк +/-): чем больше правок в коммите, тем больше времени ему "отводится"</span>
+      </label>
+    </div>
+
+    <label class="field checkbox-field">
+      <input type="checkbox" id="distUseLunch">
+      <span>Исключить перерыв на обед из каждого дня периода</span>
+    </label>
+    <div class="shift-row" id="distLunchFields" hidden>
+      <label class="field small-field">
+        <span>Обед с</span>
+        <input type="time" id="distLunchStart" value="13:00">
+      </label>
+      <label class="field small-field">
+        <span>Обед до</span>
+        <input type="time" id="distLunchEnd" value="14:00">
+      </label>
+    </div>
+
+    <p class="muted small" style="margin-top: 14px;">
+      Коммиты сохранят свой текущий взаимный порядок и будут расставлены
+      по возрастанию внутри указанного периода. Дата коммитера будет
+      установлена такой же, как и дата автора.
+    </p>
+
+    <div class="modal-actions">
+      <button class="btn" id="distributeCancelBtn">Отмена</button>
+      <button class="btn btn-primary" id="distributeApplyBtn">Распределить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Preview / confirm modal -->
+<div id="previewModal" class="modal hidden">
+  <div class="modal-card wide">
+    <h2>Предпросмотр изменений</h2>
+    <p class="muted small" id="previewSummary"></p>
+    <div class="preview-table-wrap">
+      <table id="previewTable">
+        <thead>
+          <tr>
+            <th>Commit</th>
+            <th>Сообщение</th>
+            <th>Старая дата автора</th>
+            <th>Новая дата автора</th>
+            <th>Старая дата коммитера</th>
+            <th>Новая дата коммитера</th>
+          </tr>
+        </thead>
+        <tbody id="previewBody"></tbody>
+      </table>
+    </div>
+    <div class="warning-box">
+      ⚠ История будет переписана: у изменённых коммитов и всех следующих за ними коммитов
+      изменятся хэши. Перед этим будет создана резервная ветка (и bundle-файл в .git/).
+      Если ветка уже была отправлена (push) в удалённый репозиторий, потребуется
+      <code>git push --force</code>, и все, кто её использует, должны будут перекачать историю заново.
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="previewCancelBtn">Отмена</button>
+      <button class="btn btn-danger" id="previewApplyBtn">Переписать историю</button>
+    </div>
+  </div>
+</div>
+
+<!-- Result modal -->
+<div id="resultModal" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="resultTitle">Готово</h2>
+    <div id="resultBody" class="result-body"></div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="resultOkBtn">ОК</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
