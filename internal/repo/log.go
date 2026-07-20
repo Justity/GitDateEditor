@@ -25,7 +25,18 @@ func (r *Repo) Log(branch string, limit int) ([]Commit, error) {
 	if limit <= 0 {
 		limit = 500
 	}
-	out, err := r.git("log", branch, "-n", strconv.Itoa(limit), "--pretty=format:"+logFormat+recordSep)
+
+	ref := "HEAD"
+	if branch != "" {
+		ref = "refs/heads/" + branch
+	}
+
+	out, err := r.git(
+		"log",
+		ref,
+		"-n", strconv.Itoa(limit),
+		"--pretty=format:"+logFormat+recordSep,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +66,12 @@ func (r *Repo) fullCommit(hash string) (Commit, string, error) {
 // first, which is the order Preview and Rewrite need to walk history in so
 // that a commit's parents are always processed before it is.
 func (r *Repo) orderedHashes(branch string) ([]string, error) {
-	out, err := r.git("rev-list", "--reverse", "--topo-order", branch)
+	ref := "HEAD"
+	if branch != "" {
+		ref = "refs/heads/" + branch
+	}
+
+	out, err := r.git("rev-list", "--reverse", "--topo-order", ref)
 	if err != nil {
 		return nil, err
 	}
