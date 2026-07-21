@@ -18,6 +18,7 @@ import (
 // generic *exec.ExitError.
 func Run(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	hideWindow(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -44,6 +45,7 @@ func CommitTree(dir, tree string, parents []string, message string, env []string
 	args = append(args, "-m", message)
 
 	cmd := exec.Command("git", args...)
+	hideWindow(cmd)
 	cmd.Env = append(cmd.Environ(), env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

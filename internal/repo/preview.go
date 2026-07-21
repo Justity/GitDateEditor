@@ -1,7 +1,5 @@
 package repo
 
-import "strings"
-
 // Preview computes which commits would change under the given edits, and
 // their old vs new dates, without touching the repository. A commit shows
 // up either because it was edited directly, or because one of its ancestors
@@ -9,7 +7,7 @@ import "strings"
 func (r *Repo) Preview(branch string, edits []DateEdit) (*PreviewResult, error) {
 	edited := editMap(edits)
 
-	hashes, err := r.orderedHashes(branch)
+	hashes, byHash, err := r.loadHistory(branch)
 	if err != nil {
 		return nil, err
 	}
@@ -19,12 +17,10 @@ func (r *Repo) Preview(branch string, edits []DateEdit) (*PreviewResult, error) 
 	directCount, downstreamCount := 0, 0
 
 	for _, h := range hashes {
-		parentsOut, err := r.git("show", "-s", "--pretty=format:%P", h)
-		if err != nil {
-			return nil, err
-		}
+		c := byHash[h].commit
+
 		parentChanged := false
-		for _, p := range strings.Fields(parentsOut) {
+		for _, p := range c.ParentHashes {
 			if changed[p] {
 				parentChanged = true
 				break
@@ -37,10 +33,6 @@ func (r *Repo) Preview(branch string, edits []DateEdit) (*PreviewResult, error) 
 		}
 		changed[h] = true
 
-		c, _, err := r.fullCommit(h)
-		if err != nil {
-			return nil, err
-		}
 		item := PreviewItem{
 			Hash:             c.Hash,
 			ShortHash:        c.ShortHash,

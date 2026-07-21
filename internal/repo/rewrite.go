@@ -42,7 +42,7 @@ func (r *Repo) Rewrite(branch string, edits []DateEdit) (*RewriteResult, error) 
 		return nil, fmt.Errorf("no edits provided")
 	}
 
-	hashes, err := r.orderedHashes(branch)
+	hashes, byHash, err := r.loadHistory(branch)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (r *Repo) Rewrite(branch string, edits []DateEdit) (*RewriteResult, error) 
 	rewrittenCount := 0
 
 	for _, h := range hashes {
-		newHash, rewritten, err := r.rewriteOne(h, edited, mapping)
+		newHash, rewritten, err := r.rewriteOne(byHash[h], edited, mapping)
 		if err != nil {
 			return nil, err
 		}
@@ -111,11 +111,9 @@ func (r *Repo) createBackup(branch, oldHead string) (backupBranch, backupBundle 
 // and (possibly) remapped parents. If the commit is untouched - not directly
 // edited and none of its parents remapped - it is left as-is and its hash
 // is returned unchanged.
-func (r *Repo) rewriteOne(hash string, edited map[string]DateEdit, mapping map[string]string) (newHash string, rewritten bool, err error) {
-	c, body, err := r.fullCommit(hash)
-	if err != nil {
-		return "", false, fmt.Errorf("failed reading commit %s: %w", hash, err)
-	}
+func (r *Repo) rewriteOne(cd commitData, edited map[string]DateEdit, mapping map[string]string) (newHash string, rewritten bool, err error) {
+	c, body := cd.commit, cd.body
+	hash := c.Hash
 
 	newParents := make([]string, len(c.ParentHashes))
 	parentChanged := false
